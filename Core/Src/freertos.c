@@ -29,6 +29,7 @@
 #include <string.h>
 #include "i2c.h"
 #include "esp8266_environment_upload.h"
+#include "bh1750.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -39,7 +40,8 @@ typedef struct
     int32_t temperature_x10;
     int32_t humidity_x10;
     int32_t pressure_x10;
-    uint32_t reserved[2];
+    int32_t light_x10;
+    uint32_t reserved;
 } EnvironmentSample;
 
 _Static_assert(sizeof(EnvironmentSample) == 20U, "Display queue item must be 20 bytes");
@@ -79,7 +81,7 @@ static void LED_Blink(uint8_t times)
 static void OLED_DrawReadingPage(uint8_t *page_data, uint8_t half,
                                 char label, int32_t value_x10, const char *unit)
 {
-    static const char symbols[] = "0123456789TH:.C%-Pha";
+    static const char symbols[] = "0123456789TH:.C%-PhaLlx";
     static const uint8_t font[][5] = {
         {0x3E, 0x51, 0x49, 0x45, 0x3E}, /* 0 */
         {0x00, 0x42, 0x7F, 0x40, 0x00}, /* 1 */
@@ -100,7 +102,10 @@ static void OLED_DrawReadingPage(uint8_t *page_data, uint8_t half,
         {0x08, 0x08, 0x08, 0x08, 0x08}, /* - */
         {0x7F, 0x09, 0x09, 0x09, 0x06}, /* P */
         {0x7F, 0x08, 0x04, 0x04, 0x78}, /* h */
-        {0x20, 0x54, 0x54, 0x54, 0x78}  /* a */
+        {0x20, 0x54, 0x54, 0x54, 0x78},  /* a */
+        {0x7F, 0x40, 0x40, 0x40, 0x40}, /* L */
+        {0x00, 0x41, 0x7F, 0x40, 0x00}, /* l */
+        {0x44, 0x28, 0x10, 0x28, 0x44}, /* x */
     };
 
     char text[11] = {label, ':'};
@@ -428,7 +433,9 @@ void Sensor_Task(void *argument)
         EnvironmentSample sample = {
             .temperature_x10 = INT32_MIN,
             .humidity_x10 = INT32_MIN,
-            .pressure_x10 = INT32_MIN
+            .pressure_x10 = INT32_MIN,
+            .pressure_x10 = INT32_MIN,
+            .light_x10 = INT32_MIN
         };
 
         if (osMutexAcquire(I2C1MutexHandle, 500U) == osOK)
@@ -453,6 +460,7 @@ void Sensor_Task(void *argument)
             }
 
             sample.pressure_x10 = BMP280_ReadPressureX10(0x77U);
+            sample.light_x10 = BH1750_SampleLuxX10();
             (void)osMutexRelease(I2C1MutexHandle);
         }
 
@@ -560,20 +568,20 @@ void Display_Task(void *argument)
             /* 第 0、1 页左侧画完整的温度。 */
             if (page < 2U)
             {
-                OLED_DrawReadingPage(page_data, page, 'T',
-                                     sample.temperature_x10, "C");
+                OLED_DrawReadingPage(page_data, page, 'T', sample.temperature_x10, "C");
             }
-            else if (page == 3U || page == 4U)
+            else if (page < 4U)
             {
-                OLED_DrawReadingPage(page_data, page - 3U, 'H',
-                                     sample.humidity_x10, "%");
+                OLED_DrawReadingPage(page_data, page - 2U, 'H', sample.humidity_x10, "%");
             }
-            else if (page >= 6U)
+            else if (page < 6U)
             {
-                OLED_DrawReadingPage(page_data, page - 6U, 'P',
-                                     sample.pressure_x10, "hPa");
+                OLED_DrawReadingPage(page_data, page - 4U, 'P', sample.pressure_x10, "hPa");
             }
-
+            else
+            {
+                OLED_DrawReadingPage(page_data, page - 6U, 'L', sample.light_x10, "lx");
+            }
             status = HAL_I2C_Master_Transmit(
                 &hi2c1, oled_addr, page_data, sizeof(page_data), 100U);
         }
@@ -640,11 +648,12 @@ void WiFi_Task(void *argument)
                     /* 读到队列里最新的一组。 */
                 }
 
-                (void)ESP8266_UploadEnvironment(
+                (void)ESP8266_UploadEnvironmentWithLight(
                     ENV_SERVER_IP,
                     latest.temperature_x10,
                     latest.humidity_x10,
-                    latest.pressure_x10);
+                    latest.pressure_x10,
+                    latest.light_x10);
             }
         }
 

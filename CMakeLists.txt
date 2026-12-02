@@ -34,7 +34,10 @@ enable_language(C ASM)
 # Create an executable object type
 add_executable(${CMAKE_PROJECT_NAME}
     Core/Inc/esp8266_environment_upload.h
-    Core/Src/esp8266_environment_upload.c)
+    Core/Src/esp8266_environment_upload.c
+    Core/Inc/bh1750.h
+    Core/Src/bh1750.c
+    )
 
 # Add STM32CubeMX generated sources
 add_subdirectory(cmake/stm32cubemx)

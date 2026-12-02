@@ -189,24 +189,31 @@ finish:
     return ok;
 }
 
-uint8_t ESP8266_UploadEnvironment(const char *server_ip,
-                                  int32_t temperature_x10, int32_t humidity_x10,
-                                  int32_t pressure_x10)
+uint8_t ESP8266_UploadEnvironmentWithLight(const char *server_ip,
+                                           int32_t temperature_x10, int32_t humidity_x10,
+                                           int32_t pressure_x10, int32_t light_x10)
 {
     static char request[320];
     char connect_cmd[64];
-    char body[112];
+    char body[128];
     char temperature[16];
     char humidity[16];
     char pressure[16];
+    char light[16] = "";
+    const char *light_key = "";
 
     ESP8266_FormatTenths(temperature, temperature_x10);
     ESP8266_FormatTenths(humidity, humidity_x10);
     ESP8266_FormatTenths(pressure, pressure_x10);
+    if (light_x10 != INT32_MIN)
+    {
+        ESP8266_FormatTenths(light, light_x10);
+        light_key = ",\"light_lux\":";
+    }
 
     int body_len = snprintf(body, sizeof(body),
-        "{\"temperature_c\":%s,\"humidity_rh\":%s,\"pressure_hpa\":%s}",
-        temperature, humidity, pressure);
+        "{\"temperature_c\":%s,\"humidity_rh\":%s,\"pressure_hpa\":%s%s%s}",
+        temperature, humidity, pressure, light_key, light);
     if (body_len <= 0 || (size_t)body_len >= sizeof(body))
     {
         return 0U;
@@ -236,4 +243,12 @@ uint8_t ESP8266_UploadEnvironment(const char *server_ip,
     }
     (void)ESP8266_CommandOK("AT+CIPCLOSE\r\n", NULL, 1500U);
     return ok;
+}
+
+uint8_t ESP8266_UploadEnvironment(const char *server_ip,
+                                  int32_t temperature_x10, int32_t humidity_x10,
+                                  int32_t pressure_x10)
+{
+    return ESP8266_UploadEnvironmentWithLight(server_ip, temperature_x10,
+                                              humidity_x10, pressure_x10, INT32_MIN);
 }

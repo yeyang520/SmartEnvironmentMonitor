@@ -16,4 +16,9 @@ uint8_t ESP8266_UploadEnvironment(const char *server_ip,
                                   int32_t temperature_x10, int32_t humidity_x10,
                                   int32_t pressure_x10);
 
+/* Also sends illuminance in tenths of a lux when light_x10 is available. */
+uint8_t ESP8266_UploadEnvironmentWithLight(const char *server_ip,
+                                           int32_t temperature_x10, int32_t humidity_x10,
+                                           int32_t pressure_x10, int32_t light_x10);
+
 #endif
