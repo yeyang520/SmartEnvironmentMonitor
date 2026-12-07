@@ -1,0 +1,684 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>室内环境监测</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #101722;
+      --panel: #172130;
+      --panel-hover: #1c2939;
+      --border: #29384b;
+      --text: #eef3f9;
+      --subtle: #a6b4c7;
+      --muted: #9dafc3;
+      --temp: #ffb574;
+      --hum: #58decc;
+      --press: #a7b8ff;
+      --light: #d8ed8b;
+      --online: #6ce2aa;
+      --warn: #ffc686;
+      --error: #ff969c;
+      font-family: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      color: var(--text);
+      background:
+        radial-gradient(ellipse 740px 380px at 83% -40px, #183344 0%, transparent 100%),
+        var(--bg);
+    }
+
+    button, select { font: inherit; }
+
+    .topbar { border-bottom: 1px solid #293949; background: #121b27e0; }
+
+    .topbar-inner, main { width: min(1160px, calc(100% - 64px)); margin-inline: auto; }
+
+    .topbar-inner {
+      min-height: 65px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .brand { display: flex; align-items: center; gap: 11px; font-size: 14px; font-weight: 650; }
+
+    .mark {
+      position: relative;
+      display: inline-block;
+      width: 30px;
+      height: 30px;
+      border-radius: 9px;
+      background: #1f3b39;
+      border: 1px solid #325653;
+      flex: 0 0 auto;
+    }
+
+    .mark::before {
+      content: "";
+      position: absolute;
+      inset: 6px;
+      border: 1px solid var(--hum);
+      border-radius: 50%;
+    }
+
+    .mark::after {
+      content: "";
+      position: absolute;
+      inset: 11px;
+      border-radius: 50%;
+      background: var(--hum);
+      box-shadow: 0 0 9px #58decc7c;
+    }
+
+    .status {
+      padding: 6px 11px;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      color: var(--subtle);
+      background: #202b3a;
+      font-size: 12px;
+      display: inline-flex;
+      gap: 7px;
+      align-items: center;
+      white-space: nowrap;
+    }
+
+    .status::before {
+      content: "";
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .status[data-mode="live"] { color: var(--online); background: #16302a; border-color: #2b4e43; }
+    .status[data-mode="stale"] { color: var(--warn); background: #352b21; border-color: #584531; }
+    .status[data-mode="error"] { color: var(--error); background: #39272f; border-color: #5b3e48; }
+
+    main { padding: 32px 0 40px; }
+
+    .intro {
+      display: flex;
+      align-items: end;
+      justify-content: space-between;
+      gap: 10px 24px;
+      flex-wrap: wrap;
+      margin-bottom: 20px;
+    }
+
+    h1 { margin: 0; font-size: clamp(28px, 4.2vw, 40px); font-weight: 680; letter-spacing: -0.045em; }
+    .updated { margin: 0 0 3px; color: var(--subtle); font-size: 13px; font-variant-numeric: tabular-nums; }
+    .updated time { margin-left: 6px; color: var(--text); }
+
+    .metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+
+    .metric {
+      min-width: 0;
+      height: 134px;
+      flex-direction: column;
+      border: 1px solid var(--border);
+      border-radius: 15px;
+      background: linear-gradient(129deg, #1a2a3a, var(--panel) 80%);
+      padding: 17px 19px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .temp { --accent: var(--temp); }
+    .hum { --accent: var(--hum); }
+    .press { --accent: var(--press); }
+    .illum { --accent: var(--light); }
+
+    .metric-label { display: flex; align-items: center; gap: 9px; color: var(--subtle); margin: 0; font-size: 14px; }
+    .metric-label::before {
+      content: "";
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 9px color-mix(in srgb, var(--accent), transparent 65%);
+    }
+
+    .reading {
+      display: flex;
+      align-items: baseline;
+      gap: 7px;
+      margin: 6px 0 3px;
+      position: relative;
+      z-index: 1;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .reading output { font-size: clamp(32px, 4vw, 45px); font-weight: 650; letter-spacing: -0.05em; line-height: 1.18; }
+    .illum .reading output { font-size: clamp(30px, 3.45vw, 40px); }
+    .reading .unit { color: var(--subtle); white-space: nowrap; font-size: 14px; }
+    .delta { position: relative; z-index: 1; color: var(--muted); font-size: 12px; margin: 0; font-variant-numeric: tabular-nums; }
+    .delta[data-direction="changed"] { color: var(--accent); }
+    .spark { position: absolute; height: 36px; width: 31%; max-width: 116px; right: 16px; bottom: 11px; }
+
+    .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 15px; margin-top: 19px; }
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px 14px;
+      padding: 16px 19px;
+    }
+    .panel-header h2 { margin: 0; color: var(--text); font-size: 16px; font-weight: 650; }
+    .controls { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+    .metric-buttons { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--border); border-radius: 9px; background: #121b28; }
+    .metric-buttons button {
+      border: 0;
+      border-radius: 6px;
+      padding: 5px 10px;
+      color: var(--subtle);
+      cursor: pointer;
+      background: transparent;
+      white-space: nowrap;
+      font-size: 12px;
+    }
+    .metric-buttons button:hover { background: var(--panel-hover); color: var(--text); }
+    .metric-buttons button[aria-pressed="true"] { color: var(--accent); background: #253245; }
+    .range {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #121b28;
+      color: var(--subtle);
+      padding: 6px 8px;
+      font-size: 12px;
+    }
+    :focus-visible { outline: 2px solid var(--hum); outline-offset: 2px; }
+
+    .chart-wrap { margin: 0 19px 13px; position: relative; min-width: 0; }
+    .main-chart { display: block; width: 100%; height: 248px; touch-action: pan-y; }
+    .tip {
+      position: absolute;
+      z-index: 2;
+      pointer-events: none;
+      background: #1d2e43;
+      border: 1px solid #40526b;
+      box-shadow: 0 7px 30px #09101c68;
+      padding: 9px 11px;
+      border-radius: 9px;
+      min-width: 105px;
+      font-variant-numeric: tabular-nums;
+    }
+    .tip span { display: block; color: var(--subtle); font-size: 12px; }
+    .tip strong { display: block; margin-top: 3px; font-size: 16px; white-space: nowrap; }
+    .chart-empty {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      margin: 0;
+      color: var(--subtle);
+      pointer-events: none;
+      font-size: 13px;
+    }
+    [hidden] { display: none !important; }
+
+    .records-meta { color: var(--subtle); font-size: 12px; }
+    .table-wrap { overflow-x: auto; }
+    table { border-collapse: collapse; width: 100%; min-width: 510px; font-variant-numeric: tabular-nums; }
+    th, td { padding: 10px 19px; text-align: right; white-space: nowrap; }
+    th:first-child, td:first-child { text-align: left; }
+    th {
+      background: #131d2a;
+      color: var(--subtle);
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.025em;
+    }
+    td { border-top: 1px solid #243244; font-size: 13px; }
+    td:first-child { color: var(--subtle); }
+    .column-unit { color: var(--muted); font-weight: 400; }
+    .table-empty td { text-align: center; color: var(--subtle); padding: 20px 12px; }
+    .records { overflow: hidden; }
+
+    @media (max-width: 950px) {
+      .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .spark { width: 24%; right: 12px; opacity: 0.9; }
+    }
+
+    @media (max-width: 650px) {
+      .topbar-inner, main { width: calc(100% - 28px); }
+      main { padding-top: 23px; }
+      .topbar-inner { min-height: 56px; }
+      .intro { margin-bottom: 14px; }
+      .metrics { gap: 8px; }
+      .metric { height: 105px; border-radius: 11px; padding: 11px 9px; }
+      .metric-label { font-size: 12px; gap: 5px; }
+      .reading { margin-top: 7px; gap: 3px; flex-wrap: wrap; row-gap: 0; }
+      .reading output, .illum .reading output { font-size: clamp(20px, 5.9vw, 32px); }
+      .reading .unit { font-size: 11px; }
+      .delta { font-size: 10px; white-space: nowrap; }
+      .spark { display: none; }
+      .panel { border-radius: 11px; margin-top: 13px; }
+      .panel-header { padding: 12px; }
+      .chart-wrap { margin-inline: 9px; }
+      .main-chart { height: 220px; }
+      table { min-width: 320px; }
+      th, td { padding-inline: 7px; }
+      td { font-size: 12px; }
+      .column-unit { display: block; font-size: 10px; }
+    }
+    @media (max-width: 350px) {
+      .metric { height: 112px; }
+      .delta { white-space: normal; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand"><span class="mark" aria-hidden="true"></span>环境监测台</div>
+      <div class="status" id="status" role="status">等待数据</div>
+    </div>
+  </header>
+  <main>
+    <div class="intro">
+      <h1>室内环境</h1>
+      <p class="updated">最近收到 <time id="updated">--</time></p>
+    </div>
+
+    <section class="metrics" aria-label="最新读数">
+      <article class="metric temp">
+        <h2 class="metric-label">温度</h2>
+        <div class="reading"><output id="temperature">--</output><span class="unit">°C</span></div>
+        <p class="delta" id="temperature-delta">等待采样</p>
+        <canvas class="spark" id="temperature-spark" aria-hidden="true"></canvas>
+      </article>
+      <article class="metric hum">
+        <h2 class="metric-label">相对湿度</h2>
+        <div class="reading"><output id="humidity">--</output><span class="unit">%RH</span></div>
+        <p class="delta" id="humidity-delta">等待采样</p>
+        <canvas class="spark" id="humidity-spark" aria-hidden="true"></canvas>
+      </article>
+      <article class="metric press">
+        <h2 class="metric-label">气压</h2>
+        <div class="reading"><output id="pressure">--</output><span class="unit">hPa</span></div>
+        <p class="delta" id="pressure-delta">等待采样</p>
+        <canvas class="spark" id="pressure-spark" aria-hidden="true"></canvas>
+      </article>
+      <article class="metric illum">
+        <h2 class="metric-label">光照</h2>
+        <div class="reading"><output id="light">--</output><span class="unit">lx</span></div>
+        <p class="delta" id="light-delta">等待采样</p>
+        <canvas class="spark" id="light-spark" aria-hidden="true"></canvas>
+      </article>
+    </section>
+
+    <section class="panel" aria-labelledby="trend-title">
+      <div class="panel-header">
+        <h2 id="trend-title">读数趋势</h2>
+        <div class="controls">
+          <div class="metric-buttons" role="group" aria-label="选择趋势指标">
+            <button type="button" class="temp" data-metric="temperature" aria-pressed="true">温度</button>
+            <button type="button" class="hum" data-metric="humidity" aria-pressed="false">湿度</button>
+            <button type="button" class="press" data-metric="pressure" aria-pressed="false">气压</button>
+            <button type="button" class="illum" data-metric="light" aria-pressed="false">光照</button>
+          </div>
+          <select class="range" id="history-range" aria-label="趋势记录范围">
+            <option value="20">近 20 条</option>
+            <option value="60">近 60 条</option>
+            <option value="120" selected>近 120 条</option>
+          </select>
+        </div>
+      </div>
+      <div class="chart-wrap" id="chart-wrap">
+        <canvas class="main-chart" id="trend" role="img" aria-label="温度趋势"></canvas>
+        <p class="chart-empty" id="chart-empty">等待设备上传读数</p>
+        <div class="tip" id="trend-tip" hidden>
+          <span id="tip-time"></span>
+          <strong id="tip-value"></strong>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel records" aria-labelledby="records-title">
+      <div class="panel-header">
+        <h2 id="records-title">最近记录</h2>
+        <span class="records-meta" id="records-count"></span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">接收时间</th>
+              <th scope="col">温度 <span class="column-unit">°C</span></th>
+              <th scope="col">湿度 <span class="column-unit">%RH</span></th>
+              <th scope="col">气压 <span class="column-unit">hPa</span></th>
+              <th scope="col">光照 <span class="column-unit">lx</span></th>
+            </tr>
+          </thead>
+          <tbody id="records-body">
+            <tr class="table-empty"><td colspan="5">暂无记录</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    "use strict";
+
+    const metrics = {
+      temperature: { key: "temperature_c", label: "温度", unit: "°C", color: "#ffb574", minSpan: 0.6 },
+      humidity: { key: "humidity_rh", label: "湿度", unit: "%RH", color: "#58decc", minSpan: 1.2 },
+      pressure: { key: "pressure_hpa", label: "气压", unit: "hPa", color: "#a7b8ff", minSpan: 0.8 },
+      light: { key: "light_lux", label: "光照", unit: "lx", color: "#d8ed8b", minSpan: 4 }
+    };
+    const clock = new Intl.DateTimeFormat("zh-CN", {
+      hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"
+    });
+    const calendar = new Intl.DateTimeFormat("zh-CN", {
+      month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
+      second: "2-digit", hourCycle: "h23"
+    });
+    const el = id => document.getElementById(id);
+    const trend = el("trend");
+    const tip = el("trend-tip");
+    const range = el("history-range");
+    const metricButtons = [...document.querySelectorAll("[data-metric]")];
+    const refreshMs = 3000;
+    const staleMs = 30000;
+    let readings = [];
+    let selected = "temperature";
+    let trendPoints = [];
+
+    function numberText(value) {
+      return Number.isFinite(value) ? value.toFixed(1) : "--";
+    }
+
+    function timeText(timestamp, formatter) {
+      return Number.isFinite(timestamp) ? formatter.format(timestamp) : "--";
+    }
+
+    function setStatus(mode, message) {
+      const status = el("status");
+      status.dataset.mode = mode;
+      if (status.textContent !== message) status.textContent = message;
+    }
+
+    function drawCanvas(canvas) {
+      const { width, height } = canvas.getBoundingClientRect();
+      if (!width || !height) return null;
+      const scale = window.devicePixelRatio || 1;
+      const pixelWidth = Math.round(width * scale);
+      const pixelHeight = Math.round(height * scale);
+      if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
+        canvas.width = pixelWidth;
+        canvas.height = pixelHeight;
+      }
+      const ctx = canvas.getContext("2d");
+      ctx.setTransform(scale, 0, 0, scale, 0, 0);
+      ctx.clearRect(0, 0, width, height);
+      return { ctx, width, height };
+    }
+
+    function drawSeries(ctx, points, color, bottom) {
+      const segments = [];
+      let segment = [];
+      for (const point of points) {
+        if (point === null) {
+          if (segment.length) segments.push(segment);
+          segment = [];
+        } else {
+          segment.push(point);
+        }
+      }
+      if (segment.length) segments.push(segment);
+
+      for (const run of segments) {
+        const first = run[0];
+        const last = run[run.length - 1];
+        if (run.length === 1) {
+          ctx.beginPath();
+          ctx.arc(first.x, first.y, 2.5, 0, Math.PI * 2);
+          ctx.fillStyle = color;
+          ctx.fill();
+          continue;
+        }
+        const area = ctx.createLinearGradient(0, 0, 0, bottom);
+        area.addColorStop(0, color + "40");
+        area.addColorStop(1, color + "02");
+        ctx.beginPath();
+        ctx.moveTo(first.x, first.y);
+        for (const point of run.slice(1)) ctx.lineTo(point.x, point.y);
+        ctx.lineTo(last.x, bottom);
+        ctx.lineTo(first.x, bottom);
+        ctx.closePath();
+        ctx.fillStyle = area;
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.moveTo(first.x, first.y);
+        for (const point of run.slice(1)) ctx.lineTo(point.x, point.y);
+        ctx.lineWidth = 2;
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.strokeStyle = color;
+        ctx.stroke();
+      }
+    }
+
+    function drawSpark(name) {
+      const frame = drawCanvas(el(name + "-spark"));
+      if (!frame) return;
+      const { ctx, width, height } = frame;
+      const metric = metrics[name];
+      const values = readings.slice(0, 16).reverse().map(row => row[metric.key]);
+      const valid = values.filter(Number.isFinite);
+      if (!valid.length) return;
+      const spread = Math.max(metric.minSpan, Math.max(...valid) - Math.min(...valid));
+      const middle = (Math.max(...valid) + Math.min(...valid)) / 2;
+      const points = values.map((value, i) => Number.isFinite(value) ? {
+        x: values.length === 1 ? width - 3 : 3 + (width - 6) * i / (values.length - 1),
+        y: height / 2 - (value - middle) / spread * (height - 12)
+      } : null);
+      drawSeries(ctx, points, metric.color, height);
+    }
+
+    function drawTrend() {
+      tip.hidden = true;
+      trendPoints = [];
+      const frame = drawCanvas(trend);
+      if (!frame) return;
+      const { ctx, width, height } = frame;
+      const metric = metrics[selected];
+      const rows = readings.slice(0, Number(range.value)).filter(row => Number.isFinite(row.time))
+        .sort((a, b) => a.time - b.time);
+      const valid = rows.map(row => row[metric.key]).filter(Number.isFinite);
+      const empty = el("chart-empty");
+      empty.hidden = valid.length > 0;
+      if (!valid.length) {
+        empty.textContent = readings.length ? "这段记录中暂无" + metric.label + "数据" : "等待设备上传读数";
+        trend.setAttribute("aria-label", metric.label + "趋势，暂无数据");
+        return;
+      }
+      trend.setAttribute("aria-label", metric.label + "趋势，" + valid.length + "条有效记录");
+
+      const left = selected === "light" ? 62 : 52;
+      const right = width - 15;
+      const top = 24;
+      const bottom = height - 30;
+      const min = Math.min(...valid);
+      const max = Math.max(...valid);
+      const spread = Math.max(metric.minSpan, (max - min) * 1.24);
+      const middle = (min + max) / 2;
+      const low = middle - spread / 2;
+      const high = middle + spread / 2;
+      const y = value => bottom - (value - low) / spread * (bottom - top);
+      const start = rows[0].time;
+      const end = rows[rows.length - 1].time;
+      const x = time => start === end ? (left + right) / 2 : left + (time - start) / (end - start) * (right - left);
+
+      ctx.font = '11px "Segoe UI", "Microsoft YaHei", sans-serif';
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#a6b4c7";
+      ctx.textAlign = "left";
+      ctx.fillText(metric.unit, left, 9);
+
+      ctx.textAlign = "right";
+      for (let i = 0; i < 5; i++) {
+        const value = high - spread * i / 4;
+        const py = y(value);
+        ctx.beginPath();
+        ctx.moveTo(left, py);
+        ctx.lineTo(right, py);
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = "#2b3b50";
+        ctx.stroke();
+        ctx.fillText(value.toFixed(1), left - 7, py);
+      }
+
+      let ticks = 0;
+      if (end > start) ticks = Math.min(width < 550 ? 3 : 4, Math.ceil((end - start) / 1000));
+      for (let i = 0; i <= ticks; i++) {
+        const time = ticks ? start + (end - start) * i / ticks : start;
+        ctx.textAlign = ticks === 0 ? "center" : (i === 0 ? "left" : i === ticks ? "right" : "center");
+        ctx.fillText(timeText(time, clock), x(time), bottom + 17);
+      }
+
+      const points = rows.map(row => {
+        const value = row[metric.key];
+        return Number.isFinite(value) ? { x: x(row.time), y: y(value), time: row.time, value } : null;
+      });
+      trendPoints = points.filter(Boolean);
+      drawSeries(ctx, points, metric.color, bottom);
+
+      const last = trendPoints[trendPoints.length - 1];
+      ctx.beginPath();
+      ctx.arc(last.x, last.y, 4, 0, Math.PI * 2);
+      ctx.fillStyle = metric.color;
+      ctx.fill();
+      ctx.strokeStyle = "#172130";
+      ctx.stroke();
+    }
+
+    function updateMetrics() {
+      const latest = readings[0];
+      const previous = readings[1];
+      for (const [name, metric] of Object.entries(metrics)) {
+        const value = latest?.[metric.key];
+        const before = previous?.[metric.key];
+        el(name).textContent = numberText(value);
+        const delta = el(name + "-delta");
+        delta.dataset.direction = "";
+        if (!latest) {
+          delta.textContent = "等待采样";
+        } else if (!Number.isFinite(value)) {
+          delta.textContent = "这次暂无读数";
+        } else if (!Number.isFinite(before)) {
+          delta.textContent = "已收到读数";
+        } else {
+          const change = Number((value - before).toFixed(1));
+          delta.textContent = change === 0 ? "较上一条持平" : "较上一条 " + (change > 0 ? "+" : "−") + Math.abs(change).toFixed(1);
+          if (change !== 0) delta.dataset.direction = "changed";
+        }
+        drawSpark(name);
+      }
+      const updated = el("updated");
+      updated.textContent = timeText(latest?.time, calendar);
+      if (latest && Number.isFinite(latest.time)) {
+        updated.dateTime = latest.received_at;
+      } else {
+        updated.removeAttribute("datetime");
+      }
+    }
+
+    function updateTable() {
+      const body = el("records-body");
+      const visible = readings.slice(0, 6);
+      el("records-count").textContent = visible.length ? "最近 " + visible.length + " 条" : "";
+      body.replaceChildren();
+      if (!visible.length) {
+        const row = body.insertRow();
+        row.className = "table-empty";
+        const cell = row.insertCell();
+        cell.colSpan = 1 + Object.keys(metrics).length;
+        cell.textContent = "暂无记录";
+        return;
+      }
+      for (const reading of visible) {
+        const row = body.insertRow();
+        row.insertCell().textContent = timeText(reading.time, calendar);
+        for (const metric of Object.values(metrics)) row.insertCell().textContent = numberText(reading[metric.key]);
+      }
+    }
+
+    function refreshView() {
+      updateMetrics();
+      drawTrend();
+      updateTable();
+    }
+
+    async function refreshData() {
+      const controller = new AbortController();
+      const deadline = window.setTimeout(() => controller.abort(), 5000);
+      try {
+        const response = await fetch("/history?limit=120", { cache: "no-store", signal: controller.signal });
+        if (!response.ok) throw new Error("HTTP " + response.status);
+        const data = await response.json();
+        if (!Array.isArray(data.readings)) throw new Error("Invalid readings");
+        readings = data.readings.filter(row => row && typeof row === "object")
+          .map(row => ({ ...row, time: Date.parse(row.received_at) }));
+        const latest = readings[0];
+        if (!latest) setStatus("waiting", "等待数据");
+        else if (Number.isFinite(latest.time) && Date.now() - latest.time < staleMs) setStatus("live", "实时更新");
+        else setStatus("stale", "设备数据未更新");
+        refreshView();
+      } catch {
+        setStatus("error", "接收端暂不可用");
+      } finally {
+        window.clearTimeout(deadline);
+        window.setTimeout(refreshData, refreshMs);
+      }
+    }
+
+    for (const button of metricButtons) {
+      button.addEventListener("click", () => {
+        selected = button.dataset.metric;
+        for (const other of metricButtons) other.setAttribute("aria-pressed", String(other === button));
+        drawTrend();
+      });
+    }
+    range.addEventListener("change", drawTrend);
+
+    trend.addEventListener("pointermove", event => {
+      const bounds = trend.getBoundingClientRect();
+      const pointerX = event.clientX - bounds.left;
+      if (!trendPoints.length || pointerX < 36 || pointerX > bounds.width - 5) {
+        tip.hidden = true;
+        return;
+      }
+      const nearest = trendPoints.reduce((a, b) => Math.abs(a.x - pointerX) < Math.abs(b.x - pointerX) ? a : b);
+      el("tip-time").textContent = timeText(nearest.time, clock);
+      el("tip-value").textContent = numberText(nearest.value) + " " + metrics[selected].unit;
+      tip.hidden = false;
+      tip.style.left = Math.max(4, Math.min(nearest.x + 10, bounds.width - tip.offsetWidth - 4)) + "px";
+      tip.style.top = Math.max(4, nearest.y - tip.offsetHeight - 9) + "px";
+    });
+    trend.addEventListener("pointerleave", () => { tip.hidden = true; });
+
+    const resize = new ResizeObserver(() => {
+      drawTrend();
+      for (const name of Object.keys(metrics)) drawSpark(name);
+    });
+    resize.observe(el("chart-wrap"));
+    resize.observe(document.querySelector(".metrics"));
+
+    refreshData();
+  </script>
+</body>
+</html>
