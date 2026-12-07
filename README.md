@@ -6,15 +6,15 @@
 
 * 元器件
 
-![](F:\my_dream\data\SmartEnvironmentMonitor\images\device.jpg)
+![](README.assets/device.jpg)
 
 * 运行
 
-![](F:\my_dream\data\SmartEnvironmentMonitor\images\run.jpg)
+![](README.assets/run.jpg)
 
 * 网页监控
 
-![](F:\my_dream\data\SmartEnvironmentMonitor\images\monitor.png)
+![](README.assets/monitor.png)
 
 ## 硬件
 
